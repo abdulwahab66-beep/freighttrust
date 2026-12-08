@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreightTrust</title>
+<script src="ethers.umd.min.js"></script>
+<script src="deployment.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --ink: #15202b; --muted: #5b6876; --line: #dde3ea;
+    --brand: #1f4e8c; --brand-ink: #ffffff; --ok: #1b7f4b; --ok-bg: #e3f4ea;
+    --warn: #a35a00; --warn-bg: #fff1dc; --bad: #b3261e; --bad-bg: #fde7e5; --chip: #eef2f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--brand); color: var(--brand-ink); padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 19px; letter-spacing: .2px; }
+  header .sub { font-size: 12px; opacity: .85; }
+  .conn { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .conn select, .conn button { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12); color: #fff; }
+  .conn select option { color: #000; }
+  .conn button { cursor: pointer; background: #fff; color: var(--brand); border-color: #fff; font-weight: 600; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 16px; grid-template-columns: 340px 1fr; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  .card h3 { margin: 16px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .whoami { display: grid; gap: 4px; }
+  .whoami .addr { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--chip); color: var(--ink); margin-right: 4px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 14px; flex-wrap: wrap; }
+  .tabs button { font: inherit; background: none; border: 0; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button.active { color: var(--brand); border-color: var(--brand); font-weight: 600; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  input, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  textarea { min-height: 54px; resize: vertical; }
+  .btn { font: inherit; cursor: pointer; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font-weight: 600; margin-top: 10px; }
+  .btn.secondary { background: #fff; color: var(--brand); }
+  .btn.small { padding: 4px 9px; margin: 2px 4px 2px 0; font-size: 12px; }
+  .btn.danger { background: var(--bad); border-color: var(--bad); }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+  .empty { color: var(--muted); padding: 12px 0; }
+  .log { max-height: 360px; overflow: auto; }
+  .log .ev { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .log .ev .t { font-weight: 600; } .log .ev.fraud .t { color: var(--bad); }
+  .log .ev .d { color: var(--muted); font-size: 12px; }
+  #toast { position: fixed; right: 16px; bottom: 16px; max-width: 420px; display: grid; gap: 8px; z-index: 10; }
+  .toast { padding: 10px 14px; border-radius: 8px; background: var(--ink); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.2); font-size: 13px; }
+  .toast.ok { background: var(--ok); } .toast.bad { background: var(--bad); } .toast.warn { background: var(--warn); }
+  .stack { display: grid; gap: 16px; align-content: start; }
+  .result { margin-top: 10px; padding: 10px; border-radius: 6px; background: var(--chip); font-size: 13px; display: none; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .scroll-x { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>FreightTrust</h1>
+    <div class="sub">Carrier Verification &amp; Double-Brokering Fraud Prevention</div>
+  </div>
+  <div class="conn">
+    <select id="mode" title="Connection mode">
+      <option value="local">Local node accounts</option>
+      <option value="metamask">MetaMask</option>
+    </select>
+    <select id="account" title="Active account"></select>
+    <button id="connectBtn">Connect</button>
+  </div>
+</header>
+
+<main>
+  <div class="stack">
+    <section class="card">
+      <h2>Active account</h2>
+      <div class="whoami" id="whoami"><span class="empty">Not connected</span></div>
+    </section>
+
+    <section class="card">
+      <div class="tabs" id="tabs">
+        <button data-tab="carrier" class="active">Carrier</button>
+        <button data-tab="broker">Broker</button>
+        <button data-tab="shipper">Shipper</button>
+        <button data-tab="verifier">Verifier</button>
+      </div>
+
+      <div data-panel="carrier">
+        <h2>Register as a carrier</h2>
+        <label>Company name</label><input id="cName" placeholder="Honest Hauling LLC">
+        <div class="row">
+          <div><label>MC number</label><input id="cMC" placeholder="MC-123456"></div>
+          <div><label>DOT number</label><input id="cDOT" placeholder="DOT-7654321"></div>
+        </div>
+        <button class="btn" id="registerBtn">Register</button>
+        <div class="hint">Status starts as Pending until a verifier approves it. An MC number can only be linked to one wallet.</div>
+        <h3>Proof of delivery</h3>
+        <label>Document reference (hashed on-chain)</label>
+        <textarea id="podCarrier" placeholder="BOL-1001 signed by receiver">BOL-1001 signed by receiver</textarea>
+        <div class="hint">Use the Pickup / Deliver buttons in the loads table. The receiver must confirm with the same reference.</div>
+      </div>
+
+      <div data-panel="broker" hidden>
+        <h2>Post a load</h2>
+        <div class="row">
+          <div><label>Origin</label><input id="lOrigin" placeholder="Dallas, TX" value="Dallas, TX"></div>
+          <div><label>Destination</label><input id="lDest" placeholder="Atlanta, GA" value="Atlanta, GA"></div>
+        </div>
+        <label>Shipper wallet address</label><input id="lShipper" class="mono" placeholder="0x...">
+        <label>Rate (ETH, locked in escrow)</label><input id="lRate" type="number" step="0.01" min="0" value="1.5">
+        <button class="btn" id="postBtn">Post load</button>
+        <h3>Verify a carrier by MC number</h3>
+        <div class="row"><input id="lookupMC" placeholder="MC-123456"><button class="btn secondary" id="lookupBtn" style="margin-top:0;flex:0 0 auto">Check</button></div>
+        <div class="result" id="lookupResult"></div>
+      </div>
+
+      <div data-panel="shipper" hidden>
+        <h2>Confirm delivery</h2>
+        <label>Proof of delivery reference</label>
+        <textarea id="podShipper" placeholder="BOL-1001 signed by receiver">BOL-1001 signed by receiver</textarea>
+        <div class="hint">Use the Confirm button on a Delivered load. Payment is released to the booked carrier only if both references match.</div>
+      </div>
+
+      <div data-panel="verifier" hidden>
+        <h2>Verifier tools</h2>
+        <label>Wallet address</label><input id="vAddr" class="mono" placeholder="0x...">
+        <div class="row">
+          <button class="btn" id="verifyBtn">Verify carrier</button>
+          <button class="btn secondary" id="brokerBtn">Approve broker</button>
+        </div>
+        <label>Suspension reason</label><input id="vReason" placeholder="Confirmed double brokering">
+        <button class="btn danger" id="suspendBtn">Suspend carrier</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Contract</h2>
+      <div class="mono" id="contractInfo">Not deployed</div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <h2>Loads</h2>
+      <div class="scroll-x"><table>
+        <thead><tr><th>#</th><th>Route</th><th>Rate</th><th>Carrier</th><th>Status</th><th>Fraud</th><th>Actions</th></tr></thead>
+        <tbody id="loads"><tr><td colspan="7" class="empty">No loads yet</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>Registered carriers</h2>
+      <div class="scroll-x"><table>
+        <thead><tr><th>Company</th><th>MC / DOT</th><th>Wallet</th><th>Status</th><th>Completed</th><th>Fraud flags</th></tr></thead>
+        <tbody id="carriers"><tr><td colspan="6" class="empty">None</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>On-chain audit trail</h2>
+      <div class="log" id="log"><div class="empty">No events yet</div></div>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+const D = window.DEPLOYMENT;
+const LOAD_STATUS = ["Posted", "Booked", "Picked up", "Delivered", "Paid", "Cancelled"];
+const LOAD_BADGE = ["", "", "warn", "warn", "ok", "bad"];
+const CARRIER_STATUS = ["None", "Pending", "Verified", "Suspended"];
+const CARRIER_BADGE = ["", "warn", "ok", "bad"];
+const ROLE_NAMES = D ? {
+  [D.accounts.verifier]: "Verifier", [D.accounts.broker]: "Broker", [D.accounts.shipper]: "Shipper",
+  [D.accounts.carrier]: "Honest Hauling", [D.accounts.realHauler]: "Real Hauler", [D.accounts.middleman]: "QuickBook Freight",
+} : {};
+
+let provider, signer, contract, me;
+const $ = (id) => document.getElementById(id);
+const short = (a) => a ? a.slice(0, 6) + "…" + a.slice(-4) : "—";
+const label = (a) => ROLE_NAMES[a] ? `${ROLE_NAMES[a]} (${short(a)})` : short(a);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function toast(msg, kind = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + kind; el.textContent = msg;
+  $("toast").appendChild(el); setTimeout(() => el.remove(), 6000);
+}
+
+function errorText(e) {
+  try {
+    const data = e?.data || e?.info?.error?.data || e?.error?.data;
+    if (data && contract) { const p = contract.interface.parseError(data); if (p) return p.name + (p.args.length ? "(" + p.args.join(", ") + ")" : ""); }
+  } catch {}
+  return e?.revert?.name || e?.shortMessage || e?.reason || e?.message || String(e);
+}
+
+async function loadLocalAccounts() {
+  const sel = $("account"); sel.innerHTML = "";
+  try {
+    const p = new ethers.JsonRpcProvider("http://127.0.0.1:8545");
+    const accts = await p.send("eth_accounts", []);
+    accts.slice(0, 8).forEach((a, i) => {
+      const o = document.createElement("option"); o.value = i;
+      o.textContent = `#${i} ${ROLE_NAMES[ethers.getAddress(a)] || (i === 5 ? "Unregistered" : "Account")} ${short(a)}`;
+      sel.appendChild(o);
+    });
+    sel.hidden = false;
+  } catch { sel.hidden = true; toast("Local node not reachable at 127.0.0.1:8545. Run: npm run node", "bad"); }
+}
+
+async function connect() {
+  if (!D) { toast("deployment.js missing. Run: npm run deploy", "bad"); return; }
+  try {
+    if ($("mode").value === "metamask") {
+      if (!window.ethereum) { toast("MetaMask not found", "bad"); return; }
+      provider = new ethers.BrowserProvider(window.ethereum);
+      await provider.send("eth_requestAccounts", []);
+      signer = await provider.getSigner();
+    } else {
+      provider = new ethers.JsonRpcProvider("http://127.0.0.1:8545");
+      provider.pollingInterval = 500; // local node mines instantly
+      signer = await provider.getSigner(Number($("account").value || 0));
+    }
+    me = await signer.getAddress();
+    contract = new ethers.Contract(D.address, D.abi, signer);
+    $("contractInfo").textContent = `FreightTrust at ${D.address} · chain ${D.chainId}`;
+    if (!$("lShipper").value) $("lShipper").value = D.accounts.shipper;
+    await refresh();
+  } catch (e) { toast("Connect failed: " + errorText(e), "bad"); }
+}
+
+async function send(fn, okMsg) {
+  if (!contract) { toast("Connect first", "warn"); return; }
+  try {
+    const tx = await fn();
+    const rc = await tx.wait();
+    const fraud = rc.logs.map((l) => { try { return contract.interface.parseLog(l); } catch { return null; } }).filter((e) => e && e.name === "FraudAttempt");
+    if (fraud.length) toast(`BLOCKED and FLAGGED: ${fraud[0].args.action} on load #${fraud[0].args.loadId}`, "bad");
+    else toast(okMsg, "ok");
+  } catch (e) { toast("Rejected: " + errorText(e), "bad"); }
+  await refresh();
+}
+
+async function refresh() {
+  if (!contract) return;
+  const [isVer, isBro, c] = await Promise.all([contract.isVerifier(me), contract.isBroker(me), contract.getCarrier(me)]);
+  const badges = [];
+  if (isVer) badges.push('<span class="badge">Verifier</span>');
+  if (isBro) badges.push('<span class="badge">Broker</span>');
+  if (Number(c.status)) badges.push(`<span class="badge ${CARRIER_BADGE[c.status]}">Carrier: ${CARRIER_STATUS[c.status]}</span>`);
+  if (me === D.accounts.shipper) badges.push('<span class="badge">Shipper</span>');
+  $("whoami").innerHTML = `<div><strong>${esc(ROLE_NAMES[me] || (Number(c.status) ? c.companyName : "Unregistered wallet"))}</strong></div>
+    <div class="addr">${me}</div><div>${badges.join("") || '<span class="badge">No role</span>'}</div>
+    ${Number(c.status) ? `<div class="hint">${esc(c.mcNumber)} · ${esc(c.dotNumber)} · ${c.completedLoads} completed · ${c.fraudFlags} fraud flags</div>` : ""}`;
+
+  const n = Number(await contract.getCarrierCount());
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const a = await contract.getCarrierAt(i); const k = await contract.getCarrier(a);
+    rows.push(`<tr><td>${esc(k.companyName)}</td><td class="mono">${esc(k.mcNumber)}<br>${esc(k.dotNumber)}</td><td class="mono">${short(a)}</td>
+      <td><span class="badge ${CARRIER_BADGE[k.status]}">${CARRIER_STATUS[k.status]}</span></td><td>${k.completedLoads}</td>
+      <td>${Number(k.fraudFlags) ? `<span class="badge bad">${k.fraudFlags}</span>` : "0"}</td></tr>`);
+  }
+  $("carriers").innerHTML = rows.join("") || '<tr><td colspan="6" class="empty">None</td></tr>';
+
+  const count = Number(await contract.loadCount());
+  const lrows = [];
+  for (let id = count; id >= 1; id--) {
+    const l = await contract.getLoad(id); const s = Number(l.status);
+    const acts = [];
+    if (s === 0 && Number(c.status) === 2) acts.push(`<button class="btn small" data-act="book" data-id="${id}">Book</button>`);
+    if (s === 1 && Number(c.status)) acts.push(`<button class="btn small" data-act="pickup" data-id="${id}">Pickup</button>`);
+    if (s === 2 && Number(c.status)) acts.push(`<button class="btn small" data-act="deliver" data-id="${id}">Deliver</button>`);
+    if (s === 1 && Number(c.status) && l.carrier !== me) acts.push(`<button class="btn small secondary" data-act="deliver" data-id="${id}">Deliver</button>`);
+    if (s === 3 && l.shipper === me) acts.push(`<button class="btn small" data-act="confirm" data-id="${id}">Confirm</button>`);
+    if ((s === 0 || s === 1) && l.broker === me) acts.push(`<button class="btn small danger" data-act="cancel" data-id="${id}">Cancel</button>`);
+    lrows.push(`<tr><td>${id}</td><td>${esc(l.origin)} → ${esc(l.destination)}</td><td>${ethers.formatEther(l.rate)} ETH</td>
+      <td>${l.carrier === ethers.ZeroAddress ? "—" : esc(label(l.carrier))}</td>
+      <td><span class="badge ${LOAD_BADGE[s]}">${LOAD_STATUS[s]}</span></td>
+      <td>${Number(l.fraudAttempts) ? `<span class="badge bad">${l.fraudAttempts}</span>` : "0"}</td>
+      <td>${acts.join("") || '<span class="hint">—</span>'}</td></tr>`);
+  }
+  $("loads").innerHTML = lrows.join("") || '<tr><td colspan="7" class="empty">No loads yet</td></tr>';
+
+  const events = await contract.queryFilter("*", 0, "latest");
+  $("log").innerHTML = events.slice().reverse().map((e) => {
+    if (!e.fragment) return "";
+    const a = e.args; let d = "";
+    switch (e.fragment.name) {
+      case "CarrierRegistered": d = `${a.companyName} · ${a.mcNumber} · ${label(a.wallet)}`; break;
+      case "CarrierVerified": d = `${label(a.wallet)} verified by ${label(a.verifier)}`; break;
+      case "CarrierSuspended": d = `${label(a.wallet)} · ${a.reason}`; break;
+      case "BrokerUpdated": case "VerifierUpdated": d = `${label(a.account)} enabled: ${a.enabled}`; break;
+      case "LoadPosted": d = `Load #${a.loadId} ${a.origin} → ${a.destination} · ${ethers.formatEther(a.rate)} ETH escrowed`; break;
+      case "LoadBooked": case "LoadPickedUp": d = `Load #${a.loadId} · ${label(a.carrier)}`; break;
+      case "DeliverySubmitted": d = `Load #${a.loadId} · POD ${a.podHash.slice(0, 14)}…`; break;
+      case "DeliveryConfirmed": d = `Load #${a.loadId} · ${label(a.shipper)}`; break;
+      case "PaymentReleased": d = `Load #${a.loadId} · ${ethers.formatEther(a.amount)} ETH to ${label(a.carrier)}`; break;
+      case "LoadCancelled": d = `Load #${a.loadId} · escrow refunded to broker`; break;
+      case "FraudAttempt": d = `Load #${a.loadId} · ${a.action} by ${label(a.offender)}`; break;
+    }
+    return `<div class="ev ${e.fragment.name === "FraudAttempt" ? "fraud" : ""}"><div class="t">${e.fragment.name}</div><div class="d">Block ${e.blockNumber} · ${esc(d)}</div></div>`;
+  }).join("") || '<div class="empty">No events yet</div>';
+}
+
+$("loads").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-act]"); if (!b) return;
+  const id = Number(b.dataset.id);
+  const podC = ethers.id($("podCarrier").value.trim());
+  const podS = ethers.id($("podShipper").value.trim());
+  ({
+    book: () => send(() => contract.bookLoad(id), `Load #${id} booked`),
+    pickup: () => send(() => contract.confirmPickup(id), `Pickup confirmed on load #${id}`),
+    deliver: () => send(() => contract.submitDelivery(id, podC), `Delivery submitted on load #${id}`),
+    confirm: () => send(() => contract.confirmDelivery(id, podS), `Delivery confirmed. Carrier paid for load #${id}`),
+    cancel: () => send(() => contract.cancelLoad(id), `Load #${id} cancelled, escrow refunded`),
+  })[b.dataset.act]();
+});
+$("registerBtn").onclick = () => send(() => contract.registerCarrier($("cName").value.trim(), $("cMC").value.trim(), $("cDOT").value.trim()), "Registered. Waiting for verification");
+$("postBtn").onclick = () => send(() => contract.postLoad($("lShipper").value.trim(), $("lOrigin").value.trim(), $("lDest").value.trim(), { value: ethers.parseEther($("lRate").value || "0") }), "Load posted, rate locked in escrow");
+$("verifyBtn").onclick = () => send(() => contract.verifyCarrier($("vAddr").value.trim()), "Carrier verified");
+$("brokerBtn").onclick = () => send(() => contract.setBroker($("vAddr").value.trim(), true), "Broker approved");
+$("suspendBtn").onclick = () => send(() => contract.suspendCarrier($("vAddr").value.trim(), $("vReason").value.trim() || "Suspended"), "Carrier suspended");
+$("lookupBtn").onclick = async () => {
+  if (!contract) return toast("Connect first", "warn");
+  const [wallet, verified, info] = await contract.verifyByMC($("lookupMC").value.trim());
+  const r = $("lookupResult"); r.style.display = "block";
+  r.innerHTML = wallet === ethers.ZeroAddress
+    ? '<span class="badge bad">Not found</span> No carrier has registered this MC number.'
+    : `<span class="badge ${verified ? "ok" : "warn"}">${verified ? "Verified" : CARRIER_STATUS[info.status]}</span> ${esc(info.companyName)}<br><span class="mono">${wallet}</span><br>${info.completedLoads} completed loads · ${info.fraudFlags} fraud flags<br><span class="hint">Only accept this carrier if their wallet signs the booking.</span>`;
+};
+
+document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll("[data-panel]").forEach((p) => p.hidden = p.dataset.panel !== b.dataset.tab);
+});
+$("connectBtn").onclick = connect;
+$("account").onchange = () => { if ($("mode").value === "local") connect(); };
+$("mode").onchange = () => { $("account").hidden = $("mode").value !== "local"; };
+if (window.ethereum) window.ethereum.on?.("accountsChanged", () => $("mode").value === "metamask" && connect());
+
+loadLocalAccounts().then(() => { if (D) connect(); });
+</script>
+</body>
+</html>
